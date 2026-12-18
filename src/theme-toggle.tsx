@@ -6,14 +6,27 @@ import { useTheme } from "./use-theme"
 const STYLE_ID = "danfq-theme-toggle-style"
 const CLASS_NAME = "danfq-theme-toggle"
 
-/** self-contained styles so the package ships zero required css */
+/**
+ * self-contained styles so the package ships zero required css
+ *
+ * the visible icon and colors are driven by the attributes the head script
+ * sets on the root element, so the first paint is already correct and
+ * hydration never has to swap anything
+ */
 const STYLE_CONTENT = `
-.${CLASS_NAME}{display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;border-radius:10px;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s ease,color .15s ease}
+.${CLASS_NAME}{--tt-hover:rgba(0,0,0,.06);--tt-ring:rgba(0,0,0,.25);display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;border-radius:10px;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s ease,color .15s ease}
+:root[data-theme="dark"] .${CLASS_NAME}{--tt-hover:rgba(255,255,255,.1);--tt-ring:rgba(255,255,255,.4)}
 .${CLASS_NAME}:hover{background:var(--tt-hover)}
 .${CLASS_NAME}:focus-visible{outline:none;box-shadow:0 0 0 2px var(--tt-ring)}
 .${CLASS_NAME}:disabled{cursor:default;opacity:.5}
 .${CLASS_NAME} svg{display:block}
+.${CLASS_NAME} [data-tt-icon]{display:none;align-items:center;justify-content:center}
+:root[data-theme-preference="light"] .${CLASS_NAME} [data-tt-icon="light"],
+:root[data-theme-preference="dark"] .${CLASS_NAME} [data-tt-icon="dark"],
+:root:not([data-theme-preference="light"]):not([data-theme-preference="dark"]) .${CLASS_NAME} [data-tt-icon="system"]{display:inline-flex}
 `
+
+const ICON_ORDER: readonly ThemePreference[] = ["light", "dark", "system"]
 
 /**
  * toggle styles rendered with the component so they exist on first paint
@@ -107,11 +120,8 @@ export interface ThemeToggleProps extends Omit<React.ButtonHTMLAttributes<HTMLBu
  * script (`THEME_SCRIPT` or `ThemeScript`) to avoid a flash on first paint
  */
 export function ThemeToggle({ size = 36, label = "Switch theme", icons, className, style, ...rest }: ThemeToggleProps) {
-  const { preference, theme, mounted, cycle } = useTheme()
+  const { cycle } = useTheme()
 
-  // before hydration render the neutral system icon so markup matches the
-  // server, then swap to the real preference once mounted
-  const shown = mounted ? preference : "system"
   const iconSize = Math.round(size * 0.55)
 
   const defaultIcon: Record<ThemePreference, React.ReactNode> = {
@@ -120,24 +130,24 @@ export function ThemeToggle({ size = 36, label = "Switch theme", icons, classNam
     system: <MonitorIcon size={iconSize} />,
   }
 
-  const tokens =
-    theme === "dark"
-      ? { "--tt-hover": "rgba(255,255,255,.1)", "--tt-ring": "rgba(255,255,255,.4)" }
-      : { "--tt-hover": "rgba(0,0,0,.06)", "--tt-ring": "rgba(0,0,0,.25)" }
-
+  // every icon is rendered and css picks the visible one from the root
+  // attributes, so server and client markup always match
   return (
     <>
       <ToggleStyles />
       <button
         type="button"
         className={className ? `${CLASS_NAME} ${className}` : CLASS_NAME}
-        style={{ width: size, height: size, ...(tokens as React.CSSProperties), ...style }}
+        style={{ width: size, height: size, ...style }}
         onClick={cycle}
         aria-label={label}
         title={label}
-        suppressHydrationWarning
         {...rest}>
-        {icons?.[shown] ?? defaultIcon[shown]}
+        {ICON_ORDER.map((preference) => (
+          <span key={preference} data-tt-icon={preference}>
+            {icons?.[preference] ?? defaultIcon[preference]}
+          </span>
+        ))}
       </button>
     </>
   )
